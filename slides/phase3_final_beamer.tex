@@ -1,0 +1,241 @@
+% CIEN E4256 Phase 3 final presentation: exactly five content slides.
+% Presenter pacing: about 50-60 seconds per slide. No title slide.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+% Use the user's existing Columbia/Metropolis theme and installed Avenir faces.
+\usetheme{columbia}
+\setsansfont{Avenir}[
+  UprightFont={Avenir Book},
+  BoldFont={Avenir Heavy},
+  ItalicFont={Avenir Book Oblique},
+  BoldItalicFont={Avenir Heavy Oblique}]
+\colorlet{navy}{ColumbiaPrimaryBlue}
+\colorlet{teal}{ColumbiaSecondaryBlueTwo}
+\colorlet{ink}{ColumbiaNeutralOne}
+\colorlet{muted}{ColumbiaNeutralTwo}
+\colorlet{pale}{ColumbiaBlue!28}
+\colorlet{warm}{ColumbiaAccentOne!12}
+\author[Yeongbin Kwon]{Yeongbin Kwon}
+\date[9 Dec 2026]{9 December 2026}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=0.67cm,text margin right=0.67cm}
+\newcommand{\smallcapslabel}[1]{{\color{teal}\bfseries\scriptsize\MakeUppercase{#1}}}
+\newcommand{\stat}[2]{\begin{minipage}[t]{0.46\linewidth}\colorbox{pale}{\parbox{0.94\linewidth}{\centering\vspace{0.10cm}{\color{navy}\Large\bfseries #1}\par\vspace{0.03cm}{\scriptsize #2}\vspace{0.10cm}}}\end{minipage}}
+\newcommand{\cmcell}[3]{%
+  \pgfmathtruncatemacro{\shade}{7+6*#3}%
+  \fill[ColumbiaSecondaryBlueTwo!\shade] (#1,-#2) rectangle ++(1,-1);%
+  \draw[white,line width=0.22pt] (#1,-#2) rectangle ++(1,-1);%
+  \ifnum#3>6 \node[text=white,font=\scriptsize] at ({#1+0.5},{-#2-0.5}) {#3};%
+  \else \node[text=navy,font=\scriptsize] at ({#1+0.5},{-#2-0.5}) {#3};\fi}
+
+\begin{document}
+\section{Phase 3}
+
+% Slide 1: selected inputs and evaluation protocol.
+\begin{frame}{Inputs and evaluation protocol}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.51\textwidth}
+\vspace{0.22cm}
+\smallcapslabel{Selected inputs}\par
+\vspace{0.13cm}
+\small Egocentric video + exocentric video + visual attention\par
+\small (gaze location, validity, and gaze-centered ego crop).\par
+\vspace{0.19cm}
+\smallcapslabel{Why these three?}\par
+\vspace{0.07cm}
+\small Ego shows hand-tool detail; exo shows the full scaffold context; gaze highlights the worker's current work area.\par
+\vspace{0.22cm}
+\smallcapslabel{Protocol}\par
+\vspace{0.13cm}
+\small 208 training clips $\rightarrow$ 168 fit / 40 validation; 89 clips held for final test.\par
+\small Ego, exo, and gaze are supplied at 1 FPS; we chose up to 8 aligned frames per clip.\par
+\end{column}
+\begin{column}{0.47\textwidth}
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+  \node[anchor=north west,inner sep=0] at (0,0)
+    {\includegraphics[width=3.05cm]{assets/ego_example.jpg}};
+  \node[anchor=north west,inner sep=0] at (3.32,-0.28)
+    {\includegraphics[width=3.05cm]{assets/exo_example.jpg}};
+  \node[text=muted] at (1.52,-2.50) {Ego};
+  \node[text=muted] at (4.84,-2.50) {Exo};
+  \node[anchor=north west,inner sep=0] at (0,-2.82)
+    {\includegraphics[width=3.50cm]{assets/ego_example.jpg}};
+  % The supplied attention CSV gives gaze (733.984, 335.712) in a 1600x1200 image.
+  % The orange square is the actual 540x540 gaze crop used by the loader.
+  \draw[ColumbiaAccentOne,line width=1.1pt]
+    (1.015,-2.964) rectangle (2.196,-4.146);
+  \fill[ColumbiaAccentOne] (1.606,-3.554) circle (2.2pt);
+  \draw[white,line width=0.5pt] (1.606,-3.554) circle (2.2pt);
+  \node[anchor=north west,inner sep=0,draw=ColumbiaAccentOne,line width=0.8pt]
+    at (3.84,-2.90)
+    {\includegraphics[trim=464bp 594bp 596bp 66bp,clip,width=2.40cm,height=2.40cm]{assets/ego_example.jpg}};
+  \node[text=muted] at (1.75,-5.63) {Gaze point on ego frame};
+  \node[text=muted] at (5.06,-5.63) {Gaze-centered crop};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\vfill
+{\color{muted}\tiny Source: supplied training clip and its synchronized attention CSV.}
+\end{frame}
+
+% Slide 2: model choice, architecture, training.
+\begin{frame}{A compact CNN + RNN matches the data scale}
+\vspace{0.08cm}
+\begin{center}
+\resizebox{0.98\textwidth}{!}{\begin{tikzpicture}[>=Latex, every node/.style={font=\small}, input/.style={draw=teal,rounded corners=2pt,fill=pale,minimum width=2.55cm,minimum height=0.56cm,align=center}, proc/.style={draw=navy,rounded corners=2pt,fill=white,minimum height=1.15cm,align=center}, line/.style={->,thick,draw=muted}]
+  \node[input] (ego) at (0,1.25) {Ego frame};
+  \node[input] (exo) at (0,0.46) {Exo frame};
+  \node[input] (crop) at (0,-0.33) {Gaze crop};
+  \node[proc,minimum width=2.6cm,minimum height=1.55cm] (cnn) at (4.05,0.46) {Shared CNN\\\scriptsize 4 blocks; 8 convolutions\\\scriptsize 128 features / image};
+  \node[proc,minimum width=2.55cm] (fusion) at (7.85,0.46) {Concatenate + fuse\\\scriptsize 3 image features\\\scriptsize + gaze $(x,y,valid)$};
+  \node[proc,minimum width=2.15cm] (rnn) at (11.12,0.46) {Plain RNN\\\scriptsize 64 hidden units};
+  \node[proc,minimum width=1.6cm] (out) at (13.72,0.46) {8 action\\logits};
+  \draw[line] (ego.east) -- ([yshift=0.42cm]cnn.west);
+  \draw[line] (exo.east) -- (cnn.west);
+  \draw[line] (crop.east) -- ([yshift=-0.42cm]cnn.west);
+  \draw[line] (cnn.east) -- (fusion.west);
+  \draw[line] (fusion.east) -- (rnn.west);
+  \draw[line] (rnn.east) -- (out.west);
+  \node[font=\scriptsize,text=navy,fill=warm,rounded corners=2pt,inner xsep=6pt,inner ysep=2pt]
+    at (7.25,-0.60) {Training: class-weighted loss + dropout $\rightarrow$ AdamW $\rightarrow$ best validation macro F1};
+\end{tikzpicture}}
+\end{center}
+\vspace{0.14cm}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.65\textwidth}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.49\textwidth}
+\smallcapslabel{Why CNN + sharing?}\par\small Convolutions detect hand, tool, and scaffold patterns. Sharing keeps the model at 356,728 parameters.
+\end{column}
+\begin{column}{0.49\textwidth}
+\smallcapslabel{Why RNN?}\par\small Order may reveal installing vs. removing, but missed motion cannot be recovered.
+\end{column}
+\end{columns}
+\vspace{0.10cm}
+\smallcapslabel{Why this training?}\par\vspace{0.04cm}
+\footnotesize 36 install-brace vs. 11 remove-plank clips. Class weights penalize missed rare actions more, so common actions do not dominate.\par\vspace{0.05cm}
+Dropout temporarily hides random features, encouraging several clues. AdamW updates weights; we keep the best validation macro F1 epoch.
+\end{column}
+\begin{column}{0.32\textwidth}
+\smallcapslabel{Validation metric}\par\vspace{0.10cm}
+\colorbox{pale}{\parbox{0.92\linewidth}{\centering\vspace{0.05cm}
+{\tiny\bfseries Macro F1: equal weight to all 8 actions}\par\vspace{0.02cm}
+\resizebox{0.96\linewidth}{!}{$\displaystyle\mathrm{Macro\ F1}=\frac{1}{8}\sum_{c=1}^{8}\frac{2P_cR_c}{P_c+R_c}$}\par
+{\tiny $P_c$: precision; $R_c$: recall}\vspace{0.05cm}}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% Slide 3: initial architecture choices and later three-modality tests.
+\begin{frame}{Model and input comparisons on validation data}
+\vspace{0.08cm}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.49\textwidth}
+\smallcapslabel{Initial design comparison}\par\vspace{0.10cm}
+\footnotesize\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.35cm}r@{}}
+\toprule
+\textbf{Design} & \textbf{Val. F1}\\
+\midrule
+\rowcolor{pale}\textbf{Shared CNN, 8 frames} & \textbf{0.503}\\
+Same model, 16 frames & 0.336\\
+Deeper CNN, 8 frames & 0.430\\
+Separate ego/exo CNNs & 0.415\\
+Ego + exo + mocap & 0.263\\
+\rowcolor{warm}Four inputs (exploratory) & 0.499\\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.49\textwidth}
+\smallcapslabel{Later three-input combinations}\par\vspace{0.10cm}
+\footnotesize\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.75cm}rr@{}}
+\toprule
+\textbf{Inputs} & \textbf{Random} & \textbf{Repeat range}\\
+\midrule
+E + X + A & 0.433 & 0.213--0.278\\
+E + X + M & 0.452 & 0.203--0.362\\
+E + A + M & 0.459 & 0.189--0.482\\
+X + A + M & 0.731 & 0.212--0.525\\
+\bottomrule
+\end{tabular}
+\vspace{0.08cm}\par
+{\color{muted}\scriptsize E ego; X exo; A attention; M mocap. Repeat checks set aside different participants from training.}
+\end{column}
+\end{columns}
+\vspace{0.34cm}
+\colorbox{pale}{\parbox{0.96\textwidth}{\raggedright\vspace{0.10cm}\hspace{0.12cm}\small\textbf{Why ego + exo + attention?} The views and gaze give complementary cues (slide 1). This model had the best validation F1 among the initial allowed designs and was selected before test evaluation.\vspace{0.10cm}}}
+\end{frame}
+
+% Slide 4: final selected model's test result and confusion matrix.
+\begin{frame}{Final selected model: test results}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.49\textwidth}
+\vspace{0.18cm}
+\stat{33.7\%}{Accuracy (30 / 89 clips)}\hfill\stat{0.260}{Macro F1}\par
+\vspace{0.21cm}
+{\color{muted}\small Macro precision 0.263 \quad Macro recall 0.301}\par
+\vspace{0.30cm}
+\smallcapslabel{Largest confusions}\par\vspace{0.06cm}
+\small
+\begin{itemize}\setlength\itemsep{0.13cm}
+\item Remove caster $\rightarrow$ install caster: \textbf{7 / 11} clips.
+\item Install cross-braces $\rightarrow$ erect frames: \textbf{7 / 18}.
+\item Remove platform planks: \textbf{0 / 6} correctly classified.
+\end{itemize}
+\vspace{0.09cm}
+{\color{muted}\scriptsize Matrix: rows are true labels; columns are predictions.}
+\end{column}
+\begin{column}{0.50\textwidth}
+\centering
+\vspace{-0.10cm}
+\begingroup
+\begin{tikzpicture}[x=0.59cm,y=0.59cm]
+  \input{assets/test_confusion_cells.tex}
+  \foreach \i/\lab in {0/CW+,1/SF+,2/CB+,3/PP+,4/PP-,5/CB-,6/SF-,7/CW-}{%
+    \node[anchor=east,font=\scriptsize] at ({-0.12},{-\i-0.5}) {\lab};%
+    \node[anchor=north,font=\scriptsize,rotate=55] at ({\i+0.52},-8.38) {\lab};}
+  \node[font=\scriptsize,text=muted] at (4,0.47) {Predicted action};
+\end{tikzpicture}
+\endgroup\par
+\vspace{0.08cm}
+{\color{muted}\tiny CW caster; SF frame; CB brace; PP plank. $+$ assembly, $-$ removal.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% Slide 5: take-home, limitations, and concrete next steps.
+\begin{frame}{What the comparison tells us}
+\vspace{0.16cm}
+\colorbox{pale}{\parbox{0.97\textwidth}{\raggedright\vspace{0.12cm}\hspace{0.13cm}\textbf{Take-home:} The selected three-input model reached 0.503 validation macro F1, but 0.260 on the supplied test set. It learned useful patterns, yet its performance did not transfer reliably to new clips.\vspace{0.12cm}}}
+\vspace{0.32cm}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.47\textwidth}
+\smallcapslabel{Limitations}\par\vspace{0.11cm}
+\small
+\begin{itemize}\setlength\itemsep{0.17cm}
+\item Only 208 training clips and 40 validation clips; estimates are uncertain.
+\item At 1 FPS and up to 8 sampled frames, brief movements can be missed.
+\item Installing and removing a part can look similar in a single frame.
+\end{itemize}
+\end{column}
+\begin{column}{0.49\textwidth}
+\smallcapslabel{Possible improvements}\par\vspace{0.11cm}
+\small
+\begin{itemize}\setlength\itemsep{0.17cm}
+\item Collect more labeled clips, especially of the difficult removal actions.
+\item Add explicit movement cues between frames, or use faster video if available.
+\item If external weights are permitted, fine-tune a pretrained ResNet backbone.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+\end{document}

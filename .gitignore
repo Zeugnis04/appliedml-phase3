@@ -1,0 +1,50 @@
+# Supplied course data and derived examples
+/source/
+/dataset_audit.csv
+/representative_frames.jpg
+/slides/assets/*.jpg
+
+# Model checkpoints, generated result bundles, and local caches
+*.pt
+*.pth
+*.tar.gz
+*.zip
+/results_modality_combinations/
+/results_modality_partial/
+/results_pretrained_resnet18/
+/resnet_validation_matrices/
+/validation_matrices/
+/results_16/
+/results_deeper_8/
+/results_four_modal_8/
+/results_groupval_a/
+/results_groupval_b/
+/results_mocap_8/
+/results_two_stream_8/
+/results/*
+!/results/history.csv
+!/results/test_metrics.json
+/ego_exo_attention_random_history.csv
+/modality_validation_f1.png
+
+# Generated LaTeX output
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.nav
+*.out
+*.pdf
+*.snm
+*.toc
+*.xdv
+/report/render/
+/slides/render/
+
+# Local editor and Python files
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*

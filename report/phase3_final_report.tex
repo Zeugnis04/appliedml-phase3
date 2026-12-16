@@ -1,0 +1,295 @@
+\documentclass[12pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage{amsmath,amssymb,booktabs,graphicx,caption,array}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{setspace,titlesec,hyperref,float}
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue}
+\setstretch{1.0}
+\setlength{\parindent}{0.25in}
+\setlength{\parskip}{0pt}
+\titlespacing*{\section}{0pt}{1.2ex}{0.5ex}
+\titlespacing*{\subsection}{0pt}{0.9ex}{0.3ex}
+\captionsetup{font=small,labelfont=bf}
+\newcommand{\diagcell}[1]{\cellcolor{blue!15}\textbf{#1}}
+\title{\vspace{-0.55in}Multimodal Recognition of Scaffolding Assembly and Disassembly Actions}
+\author{Yeongbin Kwon\\CIEN E4256 Applied Machine Learning in Civil Engineering}
+\date{December 2026}
+\begin{document}
+\maketitle
+\vspace{-0.25in}
+
+\section{Introduction}
+Recognizing the steps of scaffolding assembly and disassembly from video could support documentation, progress monitoring, and future systems that identify when a procedure deserves closer human review. The technical challenge is fine-grained: installing and removing the same component can show the same worker, tools, and structure, while the discriminating motion may be brief. A system that predicts only the most common visual posture could have reasonable overall accuracy but fail on an important action. This report treats recognition as an experimental classification problem, not as a deployable safety monitor.
+
+The course-supplied Phase 3 dataset contains 297 segmented clips of scaffolding work. Each has one of eight labels: install caster wheels, erect scaffold frames, install cross braces, install platform planks, remove platform planks, remove cross braces, dismantle scaffold frames, or remove caster wheels. The dataset provides 208 clips in its training split and 89 in its test split. Each clip has egocentric video, exocentric video, motion capture, visual attention, and Phase 2 text annotations. Ego, exo, attention, and mocap are synchronized at one frame per second (FPS); text describes the whole clip \cite{course-data}. The assignment requires exactly three modalities and one prediction per clip.
+
+Our selected inputs are ego video, exo video, and visual attention. Ego shows hands, tools, and nearby parts; exo provides the worker and structure in broader context. Attention provides measured gaze coordinates, a validity indicator, and a crop of the ego frame around valid gaze. This crop is additional to the full ego and exo images. Its intended purpose is to emphasize the part currently being manipulated. Prior work has used gaze to guide egocentric recognition \cite{min2021gaze} and gaze crops for cross-view learning \cite{huang2024egoexo}, but whether the crop improved this model is an empirical question we did not isolate.
+
+We learn a function \(f_\theta(E_t,X_t,A_t)\) that maps the three synchronized input streams for clip \(t\) to a distribution over eight actions. A compact convolutional neural network (CNN) plus recurrent neural network (RNN) was trained from random initialization using only supplied training clips. A 40-clip subset selected the checkpoint; the supplied 89-clip test set provided the final reported evaluation. We also analyze architecture alternatives and later exploratory input combinations.
+
+The label belongs to the clip rather than to each individual image. This matters because a single image of a worker holding a brace may be compatible with installation, removal, or preparation. The model must combine spatial evidence from multiple views with the ordering of observed states. We selected three synchronized sensor streams to study recognition from recorded observations. The supplied Phase 2 text is a valid alternative modality, but it consists of clip-level human annotations and even has an explicit ``Action class'' column. Such text can make the classification task easier if it is available for a new clip; it also requires a careful rule excluding the answer column. We examine this choice with a validation-only text diagnostic below.
+
+\section{Background}
+Modern video recognition combines spatial image features with temporal information. SlowFast networks use a slow pathway for appearance and a faster one for motion; a reported configuration reached 79.8\% top-1 accuracy on Kinetics-400 \cite{feichtenhofer2019slowfast}. VideoMAE V2 scales self-supervised video pretraining to a large transformer and reports 90.0\% top-1 accuracy on Kinetics-400 \cite{wang2023videomaev2}. These are high-capacity action recognizers, but their training data, frame rates, label spaces, and protocols differ from our 297-clip scaffolding dataset. Their percentages cannot be compared directly with ours.
+
+Skilled-action datasets illustrate why multiple views and attention may matter. Ego-Exo4D contains paired first- and third-person recordings and eye gaze; its keystep-recognition baselines show that exocentric supervision can help some architectures but degrade others \cite{grauman2024egoexo}. EgoExoLearn includes gaze and reports that gaze-cropped ego inputs can outperform center crops for a cross-view association task \cite{huang2024egoexo}. Gaze-guided spatial attention has also been used in egocentric action recognition \cite{min2021gaze}. These findings motivated our representation, but they do not establish a gain for our gaze crop on this dataset.
+
+Construction-specific work is closer in application but still uses different data. Kim and colleagues report 85.70\% accuracy for a sequence-based worker action system combining object, pose, and LSTM information with synthetic data \cite{kim2026construction}. This demonstrates another formulation, not a benchmark score for the supplied clips. Our model is smaller and trained without external weights because the course instruction says to use only the provided dataset folder. A pretrained ResNet-18 was investigated separately on validation clips but is not the final submission model.
+
+\begin{table}[ht]
+\centering
+\caption{Published reference results. Each metric belongs to its own dataset and protocol; none is a direct comparator for the supplied scaffolding test set.}
+\label{tab:literature}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{1.85in}>{\raggedright\arraybackslash}p{1.55in}>{\raggedright\arraybackslash}p{1.20in}>{\raggedright\arraybackslash}p{1.20in}}
+\toprule
+Method & Domain / dataset & Reported result & Relevance here\\
+\midrule
+SlowFast \cite{feichtenhofer2019slowfast} & General video / Kinetics-400 & 79.8\% top-1 & Models fast motion\\
+VideoMAE V2 \cite{wang2023videomaev2} & General video / Kinetics-400 & 90.0\% top-1 & Large pretraining\\
+Gaze attention \cite{min2021gaze} & Ego actions / EGTEA & 69.58\% clip accuracy & Motivates attention\\
+Sequence worker model \cite{kim2026construction} & Construction actions & 85.70\% accuracy & Domain reference\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The selected architecture uses a shared CNN for per-frame features and a plain RNN to preserve observed frame order. This choice fits course methods and the small dataset. It does not prove the RNN is superior to temporal averaging, since we did not run an order-free baseline. Nor can an RNN recover motion omitted by 1-FPS recording or temporal subsampling.
+
+\clearpage
+\section{Methodology}
+\subsection{Data audit and preparation}
+Before training, we verified matching frame identifiers across ego, exo, attention, and mocap for all 297 clips and found no duplicated clip identifiers across the supplied train/test splits. Training clips span 1--58 frames with median 7; test clips span 1--86 frames with median 8. The smallest training class, remove platform planks, has 11 clips, while install cross braces has 36. These counts motivate class-aware evaluation and caution about per-class estimates.
+
+The audit also found that gaze validity varies: the lowest valid-gaze fraction of any training clip is 0.091, so a missing-gaze indicator is necessary. Motion capture has a variable number of markers per frame (about 29 on average in training). The original sample loader reads all modalities and all frames; our loader selects only the three chosen streams and aligns their frame identifiers. We retained the supplied action labels and supplied train/test partition rather than relabeling or resplitting test clips. The local working copy used in later Colab runs was checked against the mounted Drive source by relative path and size for 6,369 files totaling 1,977,117,436 bytes. This copy addressed slow reads of many small files on Drive, not a change in training data.
+
+Within the supplied 208 training clips, fixed seed 42 reserved roughly 20\% of each action class for validation, yielding 168 fitting and 40 validation clips. The selected checkpoint maximized validation macro F1. It was evaluated on the 89 test clips. Later exploratory variants were compared using training and validation data only. Because some later experiments were motivated by observed test errors, they are exploratory rather than a clean prospective model-selection exercise.
+
+For a clip with \(n\) aligned 1-FPS observations, we split its indices into \(\min(n,8)\) consecutive, approximately equal temporal bins. Training randomly selects one index per bin each time the clip is loaded; validation and test take the middle index. Ego, exo, and attention use the same indices. Clips shorter than eight frames use all available frames. Shorter sampled sequences are zero-padded within a batch, but the CNN excludes padded images and the RNN receives true sequence lengths through packed sequences. Padding is therefore not treated as action data.
+
+Images are resized to \(128\times128\), converted to RGB, and scaled to \([-1,1]\). During fitting, all images from a clip receive the same random horizontal flip, brightness factor, and contrast factor; gaze \(x\) is mirrored consistently. Brightness and contrast factors lie in 0.85--1.15. Evaluation uses deterministic temporal samples and no random image augmentation. The eight-frame cap keeps sequence length and training cost bounded. Because the training and test median lengths are seven and eight frames, at least half of the clips in each split retain every recorded frame. Equal temporal bins spread observations across longer clips, although a brief decisive movement can still be missed.
+
+\subsection{Visual attention preprocessing}
+For a valid gaze measurement in ego-image pixels, we divide horizontal and vertical coordinates by image width and height: \(x=g_x/W\) and \(y=g_y/H\). A square crop centered as closely as boundaries allow has side length \(0.45\min(W,H)\). We resize it to \(128\times128\) and process it with the shared CNN. If gaze is invalid or outside the image, we use a center crop and send \((0,0,0)\) as gaze \((x,y,\mathrm{valid})\); valid gaze sends \((x,y,1)\).
+
+This is a testable design hypothesis: the crop may magnify hand-object interaction, but it may also discard context or focus on an irrelevant location. Our comparisons changed whole modality sets or other preprocessing at the same time. None holds architecture, split, training schedule, full ego/exo images, and gaze coordinates fixed while removing only the crop. We report the crop as used, not shown to help.
+
+The three input choices reflect what each sensor can observe. The full ego image may resolve small parts and hands but can miss the overall scaffold state; the exo image shows the worker and structure but may lose fine hand detail. Attention adds an observed location and a local image patch; its validity flag prevents a missing measurement from being interpreted as a real gaze point. This is a rationale for the input design, not evidence that each component contributed a measurable gain. We did not use text in the final model because the Phase 2 narratives were written for entire clips after observation. Event titles can describe the answer directly, such as ``Secure the cross brace at the joints.'' If such prose were required at prediction time, a person would have to annotate the new clip first. For mocap, variable marker counts make a fixed marker-index vector brittle; our later mocap variants instead use a 14-number per-frame summary of centroid displacement, spread, extent, stepwise displacement, marker count, and observed-marker fraction. This summary may discard useful motion detail.
+
+\subsection{Architecture and optimization}
+Figure~\ref{fig:workflow} summarizes the selected model. One CNN with shared parameters processes each ego frame, exo frame, and gaze crop. It has four blocks with output channels 16, 32, 64, and 128. Each block contains two \(3\times3\) convolutions, batch normalization, ReLU, and \(2\times2\) max pooling. Adaptive average pooling yields a 128-dimensional vector per image. Concatenating three image vectors with \((x,y,\mathrm{valid})\) gives 387 values per sampled time point. A linear layer reduces these to 128 features, followed by ReLU and dropout at rate 0.20. A one-layer tanh RNN with 64 hidden units reads the ordered sequence. Layer normalization, dropout at rate 0.35, and a linear eight-output classifier produce clip logits. The model has 356,728 trainable parameters.
+
+\begin{figure}[ht]
+\centering
+\resizebox{0.93\textwidth}{!}{%
+\begin{tikzpicture}[>=Latex,box/.style={draw,rounded corners,align=center,minimum height=0.85cm,minimum width=2.25cm,font=\small},arr/.style={->,thick}]
+\node[box] (ego) at (0,1.1) {Full ego image};
+\node[box] (exo) at (0,0) {Full exo image};
+\node[box] (crop) at (0,-1.1) {Gaze-centered\\ego crop};
+\node[box,minimum height=1.6cm] (cnn) at (4.1,0) {Shared CNN\\128 features/image};
+\node[box,minimum width=3.15cm] (fuse) at (8.6,0) {Concatenate + fuse\\384 image + 3 gaze\\\(\rightarrow 128\)};
+\node[box] (rnn) at (12.4,0) {Plain RNN\\64 hidden units};
+\node[box] (out) at (15.5,0) {Eight action\\logits};
+\draw[arr] (ego.east)--([yshift=0.45cm]cnn.west);
+\draw[arr] (exo.east)--(cnn.west);
+\draw[arr] (crop.east)--([yshift=-0.45cm]cnn.west);
+\draw[arr] (cnn.east)--(fuse.west);
+\draw[arr] (fuse.east)--(rnn.west);
+\draw[arr] (rnn.east)--(out.west);
+\node[below=0.30cm of fuse] {\small Gaze coordinates and validity also enter fusion};
+\end{tikzpicture}}
+\caption{Selected three-modality architecture. The images are separate tensors processed by one shared CNN; concatenation joins feature vectors, not pixels.}
+\label{fig:workflow}
+\end{figure}
+
+We optimize class-weighted cross-entropy. For fitting-class count \(n_c\), the class weight is proportional to \(1/\sqrt{n_c}\) and normalized to mean one. AdamW starts at learning rate \(10^{-3}\) with weight decay \(10^{-4}\); a cosine schedule decreases the rate. Batch size is four clips, gradient norm is clipped at 5, and training runs for up to 40 epochs with patience eight on validation macro F1. The original run selected epoch 32. These settings are practical choices, not an exhaustive hyperparameter search.
+
+Our comparison sequence changed specific design choices while tracking the validation score. First we doubled the frame cap to 16, then increased CNN depth from eight to twelve convolutions, then gave exo its own CNN. We also replaced attention with a mocap summary and explored adding mocap as a fourth input. Later, after seeing the original test errors, we ran participant-identifier-separated validation and a common-cache comparison of all four three-sensor combinations. These later runs diagnose sensitivity; they do not retroactively replace the originally selected checkpoint.
+
+\clearpage
+\section{Evaluation metrics}
+Let \(C\in\mathbb{N}^{8\times8}\) be the confusion matrix with actual class \(i\) as row and predicted class \(j\) as column. Clip-level accuracy is
+\begin{equation}
+\mathrm{Accuracy}=\frac{\sum_{c=1}^{8}C_{cc}}{\sum_{i=1}^{8}\sum_{j=1}^{8}C_{ij}}.
+\end{equation}
+For class \(c\), precision asks what fraction of predictions of \(c\) were correct, and recall asks what fraction of actual \(c\) clips were found:
+\begin{equation}
+P_c=\frac{C_{cc}}{\sum_i C_{ic}},\qquad
+R_c=\frac{C_{cc}}{\sum_j C_{cj}},\qquad
+\mathrm{F1}_c=\frac{2P_cR_c}{P_c+R_c}.
+\end{equation}
+We define an undefined ratio as zero when its denominator is zero. Macro precision, macro recall, and macro F1 are simple means of their eight per-class values; in particular,
+\begin{equation}
+\mathrm{Macro\ F1}=\frac{1}{8}\sum_{c=1}^{8}\mathrm{F1}_c.
+\end{equation}
+Macro F1 gives each action class equal influence even when class sizes differ. Accuracy remains useful as the fraction of correct clips, while the confusion matrix exposes specific action pairs. We select by validation macro F1 and report final test accuracy, macro precision, macro recall, macro F1, and per-class errors.
+
+For example, the final model correctly identifies 14 of 17 actual install-caster clips, so recall for that class is \(14/17=0.824\). It predicts install-caster 24 times, of which 14 are correct, so precision is \(14/24=0.583\). Their harmonic mean is \(\mathrm{F1}=0.683\). This example shows why a class can have high recall yet lower precision: many remove-caster clips are incorrectly predicted as installations.
+
+The evaluation metric and the training loss have different roles. Class weights alter the penalty during fitting, using the class counts in the 168-clip fitting partition; they do not change how test precision, recall, or F1 are computed. Macro F1 instead averages one F1 value per action after predictions are made. This matters here because the supplied test set contains 18 install-cross-brace clips but only four dismantle-frame clips. Accuracy weights the former more heavily through its larger clip count; macro F1 gives both actions one-eighth of the final score. We therefore show both overall accuracy and the per-action confusion matrix rather than presenting one summary number alone.
+
+These small denominators limit precision. One changed prediction moves total test accuracy by \(1/89\), or about 1.1 percentage points. For the six remove-platform-plank test clips, finding one additional clip would change that class's recall by \(1/6\). Likewise, some validation classes have only two clips, so their observed recall can jump by 0.5 with one decision. We report the exact counts beside the rounded rates and treat small score differences as uncertain rather than evidence of a reliable improvement.
+
+\clearpage
+\section{Results}
+\subsection{Initial design comparisons}
+Table~\ref{tab:initial} presents initial validation comparisons. All use the supplied training set and the same broad CNN--RNN framework. The 16-frame run changes temporal sampling, the deeper run changes convolution count, and the separate-stream run gives exo its own CNN. The selected shared-CNN, eight-frame design had the highest validation macro F1 among initial assignment-compliant designs. The four-modality variant is exploratory because the instructions specify three inputs. When mocap was introduced, some preprocessing also differed, including omission of horizontal flipping to preserve coordinate alignment.
+
+\begin{table}[ht]
+\centering
+\caption{Initial model comparisons on 40 validation clips. Only the selected design was evaluated on the supplied test split.}
+\label{tab:initial}
+\begin{tabular}{p{3.15in}rrr}
+\toprule
+Design & Parameters & Best epoch & Val. macro F1\\
+\midrule
+Shared CNN + plain RNN, 8 frames; ego + exo + attention & 356,728 & 32 & \textbf{0.503}\\
+Same model, 16 frames & 356,728 & 8 & 0.336\\
+Deeper shared CNN, 8 frames & 553,048 & 28 & 0.430\\
+Separate ego/exo CNN streams, 8 frames & 650,728 & 12 & 0.415\\
+Ego + exo + mocap summary, 8 frames & 341,752 & 6 & 0.263\\
+Ego + exo + attention + mocap, 8 frames (exploratory) & 358,520 & 18 & 0.499\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The eight- versus 16-frame result is not proof that eight is universally best. The source is only 1 FPS, a longer sampled sequence may add redundant observations, and one seed on 40 validation clips has uncertainty. More CNN depth also increased parameters without improving this run. The selected model's training macro F1 rose from 0.603 at epoch 32 to 0.663 at epoch 40, while validation macro F1 fell from 0.503 to 0.448 (Figure~\ref{fig:curves}). More epochs under the same setup were not supported by validation.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.72\textwidth,height=2.45in,xlabel=Epoch,ylabel=Macro F1,xmin=1,xmax=40,ymin=0,ymax=0.8,grid=major,legend pos=north west,legend style={font=\small}]
+\addplot[blue,thick] table[x=epoch,y=train_macro_f1,col sep=comma] {../results/history.csv};
+\addlegendentry{Training}
+\addplot[red,thick] table[x=epoch,y=val_macro_f1,col sep=comma] {../results/history.csv};
+\addlegendentry{Validation}
+\draw[densely dashed] (axis cs:32,0)--(axis cs:32,0.72);
+\end{axis}
+\end{tikzpicture}
+\caption{Original eight-frame run. Epoch 32 was selected by validation macro F1. Training and validation use different augmentation/dropout modes, so the curves show trends rather than an identical-condition comparison.}
+\label{fig:curves}
+\end{figure}
+
+\subsection{Exploratory three-modality combinations}
+We later compared the four combinations of three modalities among ego, exo, attention, and mocap on a common fixed-frame cache. Table~\ref{tab:modalities} reports validation macro F1 on one random split and three participant-identifier-separated diagnostic splits. The grouped checks put all clips with selected identifiers on the validation side. They are not independent cross-validation folds, and identifiers do not prove physical-person identity. The supplied test split was not used for this suite.
+
+\begin{table}[ht]
+\centering
+\caption{Later validation-only input combinations. Fixed-frame preprocessing differs from the original run, so compare values within this table, not directly with Table~\ref{tab:initial}.}
+\label{tab:modalities}
+\begin{tabular}{lrrrr}
+\toprule
+Three inputs & Random & Group A & Group B & Group C\\
+\midrule
+Ego + exo + attention & 0.433 & 0.213 & 0.234 & 0.278\\
+Ego + exo + mocap & 0.452 & 0.328 & 0.203 & 0.362\\
+Ego + attention + mocap & 0.459 & 0.269 & 0.482 & 0.189\\
+Exo + attention + mocap & 0.731 & 0.525 & 0.212 & 0.294\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Exo + attention + mocap reached 0.731 on the random split but ranged from 0.212 to 0.525 in grouped checks. The rankings changed, so one split does not establish a dependable replacement. When ego is absent, attention contributes gaze coordinates and validity only: adding a gaze crop would silently reintroduce ego visual content as a fourth modality. Thus the combinations do not isolate crop benefit or hold image-stream count constant.
+
+\subsection{Validation sensitivity, pretrained features, and text}
+The original random split places different clips from some of the same participant identifiers in both fitting and validation. We retrained the original three-input design on three diagnostic splits that kept selected identifiers entirely on the validation side. All eight classes remained present in both partitions. We also explored a frozen ResNet-18 feature extractor and a simple text-only classifier on those same partitions. For text, we tokenized the workbook's Event Title, Perception, Comprehension, Intention, and Prediction fields and fit a Laplace-smoothed multinomial naive Bayes classifier. The ``Action class'' column, clip names, and Remarks were excluded from its inputs. Table~\ref{tab:grouped} reports validation macro F1. The groups overlap and contain different class mixes, so their scores are descriptive rather than formal independent cross-validation folds.
+
+\begin{table}[ht]
+\centering
+\caption{Validation macro F1 on the same clip partitions. ResNet-18 changed preprocessing and used external weights. Text naive Bayes used human clip annotations and was a text-only diagnostic, not a three-input fusion model.}
+\label{tab:grouped}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Validation split & Fit / val. & CNN + RNN & ResNet-18 & Text NB\\
+\midrule
+Random stratified & 168 / 40 & 0.503 & 0.293 & 0.530\\
+Identifier group A & 169 / 39 & 0.292 & 0.452 & 0.710\\
+Identifier group B & 166 / 42 & 0.272 & 0.448 & 0.430\\
+Identifier group C & 168 / 40 & 0.342 & 0.364 & 0.605\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The from-scratch model's grouped scores (0.272--0.342) were much lower than its random-split score (0.503), suggesting that the original validation split gave an optimistic view of new identifiers. The ResNet head was stronger on groups A and B but weaker on random validation, and its training F1 later rose while validation F1 fell in grouped runs. Because the backbone was frozen, images used ImageNet normalization, and the pipeline lacked online augmentation, this experiment cannot attribute a difference to pretrained weights alone.
+
+The text-only diagnostic scored 0.530 macro F1 and 24/40 correct on the random validation set, only slightly above the original sensor model's 0.503 and 20/40. On the three identifier-separated checks, it scored 0.710, 0.430, and 0.605, above the from-scratch sensor model each time. This shows that human descriptions can carry strong action information, especially on these grouped checks. It does not show that adding text to our CNN--RNN would improve its test score: no text-plus-sensor fusion was trained or tested. The annotation fields would also have to be available for new clips at prediction time. None of these diagnostic models was evaluated on the supplied test split.
+
+\subsection{Final selected model on the supplied test set}
+The original checkpoint was selected and evaluated on the supplied test split before the later diagnostics above. It classified 30 of 89 test clips correctly: accuracy 33.7\%, macro precision 0.263, macro recall 0.301, and macro F1 0.260. Uniform random guessing over eight labels has expected accuracy 12.5\%; always predicting the test set's largest class would yield 20.2\%. These are descriptive reference points, not separately trained baselines. The drop from 0.503 validation macro F1 to 0.260 test macro F1 indicates the initial validation estimate was optimistic for these new clips.
+
+\begin{table}[H]
+\centering
+\caption{Final-model test confusion matrix (89 clips). Rows are actual actions; columns are predictions. IC: install caster; EF: erect frames; IB: install braces; IP: install planks; RP: remove planks; RB: remove braces; DF: dismantle frames; RC: remove caster.}
+\label{tab:confusion}
+\small
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Actual $\backslash$ Predicted & IC & EF & IB & IP & RP & RB & DF & RC\\
+\midrule
+IC & \diagcell{14} & 1 & 0 & 0 & 0 & 1 & 0 & 1\\
+EF & 1 & \diagcell{6} & 0 & 1 & 0 & 0 & 2 & 1\\
+IB & 2 & 7 & \diagcell{1} & 1 & 0 & 3 & 1 & 3\\
+IP & 0 & 0 & 0 & \diagcell{2} & 0 & 7 & 1 & 0\\
+RP & 0 & 0 & 0 & 3 & \diagcell{0} & 3 & 0 & 0\\
+RB & 0 & 5 & 1 & 0 & 0 & \diagcell{2} & 1 & 3\\
+DF & 0 & 1 & 1 & 0 & 0 & 0 & \diagcell{1} & 1\\
+RC & 7 & 0 & 0 & 0 & 0 & 0 & 0 & \diagcell{4}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Final selected model on the supplied test set, by action. The rare remove-platform-plank class was never predicted.}
+\label{tab:perclass}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Action & Test clips & Precision & Recall & F1\\
+\midrule
+Install caster wheels & 17 & 0.583 & 0.824 & 0.683\\
+Erect scaffold frames & 11 & 0.300 & 0.545 & 0.387\\
+Install cross braces & 18 & 0.333 & 0.056 & 0.095\\
+Install platform planks & 10 & 0.286 & 0.200 & 0.235\\
+Remove platform planks & 6 & 0.000 & 0.000 & 0.000\\
+Remove cross braces & 12 & 0.125 & 0.167 & 0.143\\
+Dismantle scaffold frames & 4 & 0.167 & 0.250 & 0.200\\
+Remove caster wheels & 11 & 0.308 & 0.364 & 0.333\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The model correctly classified 14/17 install-caster clips but only 1/18 install-cross-brace clips and 0/6 remove-platform-plank clips. Their per-class F1 values were 0.683, 0.095, and 0.000 respectively. It never predicted the remove-platform-plank label. Seven of 11 remove-caster clips were predicted as install-caster; seven of 18 install-cross-brace clips were predicted as erect-frames; and seven of 10 install-platform-plank clips were predicted as remove-cross-braces. Errors are therefore not limited to reversing one action pair.
+
+The prediction totals show how the model concentrates on a few classes. It predicted install-caster 24 times for 17 actual install-caster clips and erect-frames 20 times for 11 actual erect-frame clips, while making zero remove-platform-plank predictions. The latter class contributed six test clips from three clip-name identifiers; three were called install-platform-planks and three remove-cross-braces. The confusion matrix supports an observed label-selection problem, but it cannot reveal which pixels or frames produced those decisions.
+
+We cross-checked the saved predictions with the dataset audit to examine two possible explanations without assuming either is causal. Correct and incorrect test clips both had a median length of eight source frames. Fourteen of 30 correct clips and 29 of 59 incorrect clips were longer than the eight-frame cap. Thus the mistakes are not confined to clips where this cap discards frames. Gaze validity also does not distinguish most test outcomes: the mean valid-frame fraction is 1.000 for correct clips and 0.994 for incorrect clips; all six remove-platform-plank clips have valid gaze at every source frame. These checks do not test whether gaze was informative or whether the crop was centered on the decisive part. They only show that missing gaze and clip length alone are insufficient explanations for the observed errors.
+
+\clearpage
+\section{Limitations and possible improvements}
+The main limitation is generalization. Only 168 clips fit the selected model and 40 selected its checkpoint. Per-class validation sets are smaller still. A random class-stratified split can include the same participant identifiers in fitting and validation, whereas the supplied test clips carry different identifiers. Participant-separated diagnostic validation for the original design yielded macro F1 of 0.292, 0.272, and 0.342, closer to the final test result than the original 0.503. This pattern is consistent with distribution sensitivity, but it does not prove participant identity caused the gap; recording conditions and class composition may also differ.
+
+The source is 1 FPS, and we deliberately sample at most eight time points. This cap retains all observations in at least half of the clips, spreads samples across longer clips, and keeps computation manageable. Our matched 16-frame run scored 0.336 validation macro F1, below the eight-frame run's 0.503, so adding frames did not help in that trial. Long clips can still lose a brief action transition. The RNN preserves the order of observed frames but cannot reconstruct missing motion. Better temporal features, higher-rate recordings if available, and controlled sampling comparisons remain possible improvements.
+
+The gaze-centered crop has a practical rationale. Resizing a full ego frame to \(128\times128\) can make a small hand--part interaction hard to see; a crop around measured gaze enlarges that area, while the full ego image remains available for context. Gaze may also land away from the decisive action, so this is a hypothesis rather than a measured gain. No experiment removed only the crop while keeping full ego, exo, gaze coordinates, architecture, split, and optimization fixed. The ego + exo + mocap replacement changes the entire attention modality and augmentation; the later combinations change input sets and often preprocessing. Neither proves gaze cropping helped. A proper ablation would train matched models with and without the crop on the same fitting and validation partitions, compare macro F1 over several seeds or participant-separated splits, and reserve a fresh final test for the selected design.
+
+Other improvements include more labeled examples of confused removal actions, more varied participants and recording conditions, and explicit motion cues. A pretrained visual backbone could reduce the need to learn image features from 168 fitting clips. We tried a frozen ResNet-18 with external ImageNet weights on validation only. It scored higher on the three participant-separated checks but lower on the random split; its preprocessing also differed. External weights require instructor permission under the dataset-only instruction, so we did not select it as the final model. A larger GPU would shorten training or permit new experiments, not automatically improve generalization. The result is a documented baseline and error analysis, not a reliable deployment-ready action recognizer.
+
+\clearpage
+\pagenumbering{roman}
+\begin{thebibliography}{9}
+\bibitem{course-data} CIEN E4256, “Phase 3 -- Model Design, Training, and Evaluation,” supplied dataset README and grading instructions, 2026.
+\bibitem{feichtenhofer2019slowfast} C. Feichtenhofer, H. Fan, J. Malik, and K. He, “SlowFast Networks for Video Recognition,” \emph{ICCV}, 2019. \href{https://openaccess.thecvf.com/content_ICCV_2019/papers/Feichtenhofer_SlowFast_Networks_for_Video_Recognition_ICCV_2019_paper.pdf}{CVF paper PDF}.
+\bibitem{wang2023videomaev2} L. Wang et al., “VideoMAE V2: Scaling Video Masked Autoencoders with Dual Masking,” 2023. \url{https://arxiv.org/abs/2303.16727}
+\bibitem{grauman2024egoexo} K. Grauman et al., “Ego-Exo4D: Understanding Skilled Human Activity from First- and Third-Person Perspectives,” \emph{CVPR}, 2024. \href{https://openaccess.thecvf.com/content/CVPR2024/papers/Grauman_Ego-Exo4D_Understanding_Skilled_Human_Activity_from_First-_and_Third-Person_Perspectives_CVPR_2024_paper.pdf}{CVF paper PDF}.
+\bibitem{huang2024egoexo} Y. Huang et al., “EgoExoLearn: A Dataset for Bridging Asynchronous Ego- and Exo-centric View of Procedural Activities in Real World,” \emph{CVPR}, 2024. \href{https://openaccess.thecvf.com/content/CVPR2024/papers/Huang_EgoExoLearn_A_Dataset_for_Bridging_Asynchronous_Ego-_and_Exo-centric_View_CVPR_2024_paper.pdf}{CVF paper PDF}.
+\bibitem{min2021gaze} K. Min et al., “Integrating Human Gaze into Attention for Egocentric Activity Recognition,” \emph{WACV}, 2021. \href{https://openaccess.thecvf.com/content/WACV2021/papers/Min_Integrating_Human_Gaze_Into_Attention_for_Egocentric_Activity_Recognition_WACV_2021_paper.pdf}{CVF paper PDF}.
+\bibitem{kim2026construction} S. Kim, J. Lee, K. Jeong, and J. Lee, “Sequence-based framework for construction worker action recognition using context-aware synthetic data,” \emph{Automation in Construction}, 2026, doi:10.1016/j.autcon.2026.106856. \url{https://doi.org/10.1016/j.autcon.2026.106856}
+\end{thebibliography}
+\end{document}

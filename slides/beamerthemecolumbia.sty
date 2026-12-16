@@ -1,0 +1,115 @@
+% beamerthemecolumbia.sty
+% A Columbia-palette Beamer theme layered on top of metropolis.
+%
+% Usage:   \usetheme{columbia}          % title page + running footer
+%          \usetheme[sectionpage]{columbia} % also insert section dividers
+%          \usetheme[nofootline]{columbia}
+%
+% Requires a Unicode engine (LuaLaTeX or XeLaTeX) because of fontspec.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{beamerthemecolumbia}[2026/09/23 v1.1 Columbia palette for metropolis]
+
+\RequirePackage{fontspec}
+\RequirePackage{etoolbox}
+
+% ---------------------------------------------------------------- options --
+\newif\ifcolumbia@footline \columbia@footlinetrue
+\newif\ifcolumbia@sectionpage \columbia@sectionpagefalse
+\DeclareOption{nofootline}{\columbia@footlinefalse}
+\DeclareOption{sectionpage}{\columbia@sectionpagetrue}
+\DeclareOption*{}
+\ProcessOptions\relax
+
+\usetheme{metropolis}
+
+% ------------------------------------------------------------------ fonts --
+% Gill Sans Nova (Adobe Fonts) is preferred; macOS ships Gill Sans as a close
+% fallback. Bold text uses the SemiBold weight in both cases -- the full Bold
+% weight is heavy enough to smear at projection sizes. If neither family is
+% installed, metropolis' own Fira Sans is left in place.
+\IfFontExistsTF{Gill Sans Nova}{%
+  \setsansfont{Gill Sans Nova}[
+    BoldFont={Gill Sans Nova SemiBold},
+    ItalicFont={Gill Sans Nova Italic},
+    BoldItalicFont={Gill Sans Nova SemiBold Italic}]%
+}{%
+  \IfFontExistsTF{Gill Sans}{%
+    \setsansfont{Gill Sans}[
+      BoldFont={Gill Sans SemiBold},
+      ItalicFont={Gill Sans Italic},
+      BoldItalicFont={Gill Sans SemiBold Italic}]%
+  }{}%
+}
+
+% ----------------------------------------------------------------- colours --
+\definecolor{ColumbiaPrimaryBlue}{HTML}{1D4F91}
+\definecolor{ColumbiaSecondaryBlueOne}{HTML}{003087}
+\definecolor{ColumbiaSecondaryBlueTwo}{HTML}{0077C8}
+\definecolor{ColumbiaSecondaryBlueThree}{HTML}{6CACE4}
+\definecolor{ColumbiaBlue}{HTML}{B9D9EB}
+\definecolor{ColumbiaAccentOne}{HTML}{C75000}
+\definecolor{ColumbiaNeutralOne}{HTML}{222222}
+\definecolor{ColumbiaNeutralTwo}{HTML}{53565A}
+\definecolor{ColumbiaNeutralThree}{HTML}{D0D0CE}
+\definecolor{ColumbiaNeutralFour}{HTML}{F0F0F0}
+
+\setbeamercolor{normal text}{fg=ColumbiaNeutralOne,bg=white}
+\setbeamercolor{structure}{fg=ColumbiaPrimaryBlue}
+\setbeamercolor{alerted text}{fg=ColumbiaAccentOne}
+\setbeamercolor{frametitle}{fg=white,bg=ColumbiaPrimaryBlue}
+\setbeamercolor{progress bar}{fg=ColumbiaBlue,bg=ColumbiaPrimaryBlue!20}
+\setbeamercolor{title separator}{fg=ColumbiaSecondaryBlueTwo}
+\setbeamercolor{title}{fg=ColumbiaPrimaryBlue}
+\setbeamercolor{block title}{fg=ColumbiaNeutralOne,bg=ColumbiaNeutralThree}
+\setbeamercolor{block body}{fg=ColumbiaNeutralOne,bg=ColumbiaNeutralFour}
+
+\metroset{progressbar=frametitle,numbering=none,block=fill,sectionpage=none}
+\ifcolumbia@sectionpage
+  \metroset{sectionpage=progressbar}
+\fi
+\setbeamerfont{title}{size=\Large}
+
+% \emph picks up the accent colour, so it reads as emphasis from the back row.
+\let\columbia@emph\emph
+\renewcommand{\emph}[1]{{\color{ColumbiaAccentOne}\columbia@emph{#1}}}
+
+% ------------------------------------------------------------- title page --
+\setbeamertemplate{title page}{%
+  \vfill
+  {\usebeamerfont{title}\usebeamercolor[fg]{title}\inserttitle\par}%
+  \ifx\insertsubtitle\@empty\else
+    \par\vspace{0.7cm}{\usebeamerfont{subtitle}\insertsubtitle\par}%
+  \fi
+  \par\vspace{1.1cm}
+  {\usebeamerfont{author}\insertauthor
+    \ifx\insertinstitute\@empty\else\\ \insertinstitute\fi\par}%
+  \par\vspace{0.4cm}
+  {\usebeamerfont{date}\insertdate\par}%
+  \vfill
+}
+
+% --------------------------------------------------------------- footline --
+% A small running watermark: author on the left, the current section in the
+% middle, date and frame number on the right. Beamer drops the footline on
+% [plain] frames, so the title page stays clean.
+\setbeamercolor{footline text}{fg=ColumbiaNeutralTwo,bg=white}
+\setbeamerfont{footline text}{size=\tiny}
+\ifcolumbia@footline
+  \setbeamertemplate{footline}{%
+    \begin{beamercolorbox}[wd=\paperwidth,ht=2.4ex,dp=1.6ex,%
+        leftskip=2ex,rightskip=2ex]{footline text}%
+      \usebeamerfont{footline text}%
+      \insertshortauthor\hfill\insertsection\hfill
+      \insertshortdate\enspace\textbar\enspace
+      \insertframenumber/\inserttotalframenumber%
+    \end{beamercolorbox}%
+  }
+\fi
+
+% ----------------------------------------------------------- bibliography --
+% Print [1], [2] rather than beamer's bibliography icon, and keep the
+% "(cont.)" numeral off the first page of a frame broken by allowframebreaks.
+\setbeamertemplate{bibliography item}{\insertbiblabel}
+\setbeamertemplate{frametitle continuation}[from second]
+
+\endinput
