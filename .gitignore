@@ -35,6 +35,7 @@
 *.nav
 *.out
 *.pdf
+!/report/phase3_final_report.pdf
 *.snm
 *.toc
 *.xdv

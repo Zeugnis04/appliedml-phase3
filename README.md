@@ -1,6 +1,6 @@
 # Phase 3 CNN + plain RNN
 
-This repository contains the model and experiment code, analysis notes, and the LaTeX sources for the report and presentation. The supplied dataset, Phase 2 text workbook, trained checkpoints, rendered PDFs, and example frames are excluded. To reproduce a run, obtain the instructor-provided dataset separately and point `PHASE3_DATA_ROOT` to its extracted folder. The scripts use PyTorch, NumPy, pandas, Pillow, and Matplotlib; install the Python packages in `requirements.txt` in a suitable GPU environment. The text-only diagnostic additionally expects the supplied training workbook at `source/train_clip_text_annotations.xlsx`.
+This repository contains the model and experiment code, analysis notes, the LaTeX sources for the report and presentation, and the final report PDF. The supplied dataset, Phase 2 text workbook, trained checkpoints, other generated PDFs, and example frames are excluded. To reproduce a run, obtain the instructor-provided dataset separately and point `PHASE3_DATA_ROOT` to its extracted folder. The scripts use PyTorch, NumPy, pandas, Pillow, and Matplotlib; install the Python packages in `requirements.txt` in a suitable GPU environment. The text-only diagnostic additionally expects the supplied training workbook at `source/train_clip_text_annotations.xlsx`.
 
 The baseline classifies each scaffolding clip into one of eight action classes using exactly three modalities from the supplied dataset: egocentric video, exocentric video, and visual attention. A separate assignment-compliant candidate replaces attention with mocap. An exploratory four-modal candidate adds mocap to the baseline. These original designs use no Phase 2 text annotation workbook, pretrained weights, or external training data. A later, explicitly non-submission [pretrained ResNet-18 experiment](PRETRAINED_RESNET18_EXPERIMENT.md) tests ImageNet weights on validation only; its eligibility requires instructor clarification.
 
@@ -25,7 +25,7 @@ The CNN is shared to limit the number of learned parameters on 208 training clip
 
 The default run trains for up to 40 epochs with batch size 4, 128x128 images, eight frames per clip, and zero data-loader workers so the RAM cache persists across epochs. `smoke` runs one forward and backward pass on two real clips to check the loader and architecture before training.
 
-The initial 40-epoch run and held-out test evaluation are complete. See [RESULTS.md](RESULTS.md) and the `results/` directory for the checkpoint, metrics, predictions, and confusion matrix.
+The initial 40-epoch run and held-out test evaluation are complete. See [RESULTS.md](RESULTS.md) for the analysis and `results/` for the committed metric summary and training history. Checkpoints and clip-level predictions remain outside this repository.
 
 A later [four-combination sensor-modality comparison](MODALITY_COMBINATIONS.md) uses a common training-only cache and participant-separated validation. Its sixteen validation confusion matrices are in `results_modality_combinations/`. These exploratory runs did not use the test split or replace the original submission checkpoint.
 
@@ -38,3 +38,7 @@ A separate ego/exo CNN-stream comparison with eight frames is complete. Set `PHA
 The selected validation confusion matrix for each of the six designs is in `validation_matrices/`; see [RESULTS.md](RESULTS.md) for their class-level comparison. The `train_ego_exo_mocap.py` experiment uses exactly three modalities, replacing attention with mocap, and keeps eight frames and the same train/validation split. Its mocap input is a 14-value frame summary of marker position, extent, motion, count, and observation fraction. Run it from the project folder so its import of `train_cnn_rnn.py` resolves. Set `PHASE3_DATA_ROOT` to the dataset copy on the Colab VM and a separate `PHASE3_OUTPUT_DIR` for its outputs. Its best validation macro F1 was 0.263, below the baseline's 0.503, so it was not tested on the held-out split. Its checkpoint and history are in `results_mocap_8/`.
 
 An exploratory `train_four_modal.py` run combines ego, exo, attention, and mocap at eight frames. It reached 0.499 validation macro F1, essentially tied with the assignment-compliant three-modal baseline's 0.503. Its outputs are in `results_four_modal_8/` and `validation_matrices/four_modal_8_*`. The supplied README specifies three modalities, so the four-modal run is not a proposed submission model unless the instructor confirms four are allowed. It was not evaluated on the test split.
+
+## Final report
+
+[Read the final report (PDF)](report/phase3_final_report.pdf).
